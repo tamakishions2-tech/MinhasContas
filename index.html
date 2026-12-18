@@ -144,6 +144,9 @@ label.check small{display:block;color:var(--muted);font-size:.8rem;margin-top:2p
 .seg input:focus-visible+label{outline:3px solid var(--accent);outline-offset:2px}
 .opcoes{display:flex;flex-direction:column;gap:10px;margin-bottom:14px}
 .opcao{text-align:left;padding:14px 16px;border-radius:14px;min-height:64px}
+.c-num{margin:2px 0 6px;color:var(--muted);font-size:.9rem;letter-spacing:.04em}
+.c-assin{margin:10px 0 0;font-size:.84rem;color:var(--muted)}
+.rot small{font-weight:400}
 .opcao b{display:block;font-size:1.02rem}.opcao span{display:block;color:var(--muted);font-size:.85rem}
 `;
 var st=document.createElement('style');st.textContent=CSS;document.head.appendChild(st);
@@ -220,19 +223,23 @@ bons.join('')+(bons.length?'<div style="height:16px"></div>':'')+
 (function(){var r=assinOrdenadas().filter(function(x){var n=diasAte(proxCobranca(x));return x.ciclo==='anual'?n<=30:n<=5;});return r.length?'<h2 style="margin-top:22px">Assinaturas que cobram em breve</h2><ul class="list">'+r.map(assinHTML).join('')+'</ul>':'';})();}
 
 function cartaoHTML(a,c){var md=melhorDia(c.fecha),nf=diasAte(proximoDia(c.fecha)),ehHoje=hoje().getDate()===md;
-return '<article class="cartao"><div class="c-top"><span class="c-nome">'+esc(c.nome)+(ehHoje?'<span class="hoje">Hoje é o melhor dia</span>':'')+'</span><button data-act="edit-cartao" data-app="'+a.id+'" data-id="'+c.id+'">Editar</button></div>'+
+var ref='c:'+a.id+':'+c.id,as=S.assinaturas.filter(function(x){return x.pag===ref;});
+return '<article class="cartao" style="--c:'+cor(a)+'"><div class="c-top"><span class="c-nome">'+esc(nomeCartao(a,c,true))+(ehHoje?'<span class="hoje">Hoje é o melhor dia</span>':'')+'</span><button data-act="edit-cartao" data-app="'+a.id+'" data-id="'+c.id+'">Editar</button></div>'+
+((c.final||c.validade)?'<p class="c-num num">'+(c.final?'•••• '+esc(c.final):'')+(c.final&&c.validade?' · ':'')+(c.validade?'validade '+esc(c.validade):'')+'</p>':'')+
 '<div class="c-fat"><span>Fatura atual</span><strong class="num">'+brl(c.fatura)+'</strong></div>'+
 '<p class="c-venc">Vencimento da fatura: <b>'+proximoDia(c.vence).toLocaleDateString('pt-BR')+'</b> ('+emDias(diasAte(proximoDia(c.vence)))+')</p>'+
-'<dl class="c-dias"><div><dt>Melhor dia de compra</dt><dd>Dia '+md+'</dd></div><div><dt>Fechamento</dt><dd>'+fmtCurta(proximoDia(c.fecha))+'</dd><small>'+emDias(nf)+'</small></div><div><dt>Vencimento</dt><dd>'+fmtCurta(proximoDia(c.vence))+'</dd><small>todo dia '+c.vence+'</small></div></dl></article>';}
+'<dl class="c-dias"><div><dt>Melhor dia de compra</dt><dd>Dia '+md+'</dd></div><div><dt>Fechamento</dt><dd>'+fmtCurta(proximoDia(c.fecha))+'</dd><small>'+emDias(nf)+'</small></div><div><dt>Vencimento</dt><dd>'+fmtCurta(proximoDia(c.vence))+'</dd><small>todo dia '+c.vence+'</small></div></dl>'+
+(as.length?'<p class="c-assin">Assinaturas neste cartão: '+as.map(function(x){return esc(x.nome)+' '+brl(x.valor)+(x.ciclo==='anual'?'/ano':'/mês');}).join(', ')+'</p>':'')+'</article>';}
 
-function cabeca(a,tot){return '<div class="app-head"><span class="dot"></span><h2>'+esc(a.nome)+'</h2><span class="tot num">'+brl(tot)+'</span><button data-act="edit-app" data-id="'+a.id+'" aria-label="Editar '+esc(a.nome)+'">Editar</button></div>';}
-
-function vBancos(){return S.apps.filter(function(a){return a.tipo==='banco';}).map(function(a){var tot=a.cartoes.reduce(function(s,c){return s+(c.fatura||0);},0);
-return '<section class="app" style="--c:'+cor(a)+'">'+cabeca(a,tot)+(a.cartoes.length?a.cartoes.map(function(c){return cartaoHTML(a,c);}).join(''):'<p class="vazio">Nenhum cartão cadastrado.</p>')+'<button class="add" data-act="add-cartao" data-app="'+a.id+'">Adicionar cartão</button></section>';}).join('')+
-'<button class="add" data-act="add-app" data-tipo="banco">Adicionar outro banco</button>';}
+function vBancos(){var bancos=S.apps.filter(function(a){return a.tipo==='banco';}),lista=[],tot=0;
+bancos.forEach(function(a){a.cartoes.forEach(function(c){lista.push(cartaoHTML(a,c));tot+=c.fatura||0;});});
+return '<button class="primary grande" data-act="novo-cartao">+ Adicionar cartão</button>'+
+'<div class="app-head"><h2>Meus cartões</h2>'+(lista.length?'<span class="tot num">'+brl(tot)+'</span>':'')+'</div>'+
+(lista.length?lista.join(''):'<p class="vazio">Nenhum cartão ainda. Toque em <b>+ Adicionar cartão</b>.</p>')+
+'<details class="pagas"><summary>Bancos ('+bancos.length+')</summary><ul class="list">'+bancos.map(function(a){return '<li class="item" style="--c:'+cor(a)+'"><span class="dot"></span><div class="info"><div class="t">'+esc(a.nome)+'</div><div class="s">'+a.cartoes.length+(a.cartoes.length===1?' cartão':' cartões')+'</div></div><button data-act="edit-app" data-id="'+a.id+'">Editar</button></li>';}).join('')+'</ul><p class="dica" style="margin:0">Banco novo é criado sozinho quando você adiciona um cartão com um nome novo.</p></details>';}
 
 function contaHTML(a,b){var n=diasAte(parseISO(b.vence)),cls=n<0?'atrasada':n<=3?'perto':'';
-return '<li class="item '+cls+'" style="--c:'+cor(a)+'"><span class="dot"></span><div class="info" role="button" tabindex="0" data-act="edit-conta" data-app="'+a.id+'" data-id="'+b.id+'"><div class="t">'+tituloConta(a,b)+'</div><div class="s">Vence '+parseISO(b.vence).toLocaleDateString('pt-BR')+', '+quando(n)+(b.repete?' · todo mês':'')+'</div></div><div class="v num">'+brl(b.valor)+'</div><button data-act="pagar-conta" data-app="'+a.id+'" data-id="'+b.id+'">Paguei</button></li>';}
+return '<li class="item '+cls+'" style="--c:'+cor(a)+'"><span class="dot"></span><div class="info" role="button" tabindex="0" data-act="edit-conta" data-app="'+a.id+'" data-id="'+b.id+'"><div class="t">'+tituloConta(a,b)+'</div><div class="s">Vence '+parseISO(b.vence).toLocaleDateString('pt-BR')+', '+quando(n)+(b.repete?' · todo mês':'')+(pagNome(b.pag)?' · '+esc(pagNome(b.pag)):'')+'</div></div><div class="v num">'+brl(b.valor)+'</div><button data-act="pagar-conta" data-app="'+a.id+'" data-id="'+b.id+'">Paguei</button></li>';}
 function pagaHTML(a,b){return '<li class="item" style="--c:'+cor(a)+'"><span class="dot"></span><div class="info"><div class="t">'+tituloConta(a,b)+'</div><div class="s">paga em '+new Date(b.pagaEm||Date.now()).toLocaleDateString('pt-BR')+'</div></div><div class="v num">'+brl(b.valor)+'</div><button data-act="desfazer-conta" data-app="'+a.id+'" data-id="'+b.id+'">Desfazer</button></li>';}
 
 function vContas(){var pend=[],pagas=[],tot=0,emp=S.apps.filter(function(a){return a.tipo==='conta';});
@@ -354,8 +361,8 @@ while(d<h){y++;d=new Date(y,mes,Math.min(dia,diasNoMes(y,mes)));}return d;}retur
 function custoAssin(){var mes=0,ano=0;S.assinaturas.forEach(function(s){var v=s.valor||0;if(s.ciclo==='anual'){mes+=v/12;ano+=v;}else{mes+=v;ano+=v*12;}});return {mes:Math.round(mes*100)/100,ano:Math.round(ano*100)/100};}
 function assinOrdenadas(){return S.assinaturas.slice().sort(function(x,y){return proxCobranca(x)-proxCobranca(y);});}
 function assinHTML(s){var d=proxCobranca(s),n=diasAte(d),anual=s.ciclo==='anual';
-var info=anual?'Anual · renova em '+d.toLocaleDateString('pt-BR')+' ('+emDias(n)+')':'Mensal · cobra todo dia '+s.dia+' (próxima '+emDias(n)+')';
-return '<li class="item'+(anual&&n<=30?' perto':'')+'" style="--c:'+(s.cor||'#5B6B68')+'"><span class="dot"></span><div class="info" role="button" tabindex="0" data-act="edit-assin" data-id="'+s.id+'"><div class="t">'+esc(s.nome)+'</div><div class="s">'+info+'</div></div><div class="v num">'+brl(s.valor)+'<small>'+(anual?'/ano':'/mês')+'</small></div></li>';}
+var info=anual?'Anual · renova em '+d.toLocaleDateString('pt-BR')+' ('+emDias(n)+')':'Mensal · cobra todo dia '+s.dia+' (próxima '+emDias(n)+')';if(pagNome(s.pag))info+=' · '+pagNome(s.pag);
+return '<li class="item'+(anual&&n<=30?' perto':'')+'" style="--c:'+(s.cor||'#5B6B68')+'"><span class="dot"></span><div class="info" role="button" tabindex="0" data-act="edit-assin" data-id="'+s.id+'"><div class="t">'+esc(s.nome)+'</div><div class="s">'+esc(info)+'</div></div><div class="v num">'+brl(s.valor)+'<small>'+(anual?'/ano':'/mês')+'</small></div></li>';}
 function vAssin(){var c=custoAssin(),l=assinOrdenadas();
 return '<section class="hero"><p class="hero-label">Você gasta com assinaturas</p><p class="hero-num num">'+brl(c.mes)+'<small> /mês</small></p><div class="split"><div><span>No ano todo</span><b class="num">'+brl(c.ano)+'</b></div><div><span>Assinaturas</span><b class="num">'+l.length+'</b></div></div></section>'+
 '<button class="primary grande" data-act="nova-assin">+ Adicionar assinatura</button>'+
@@ -366,7 +373,7 @@ abrirModal('<form data-form="assin" data-id="'+(s.id||'')+'" data-semfoco><h3>'+
 '<label>Valor<input name="valor" inputmode="decimal" required value="'+moneyInput(s.valor)+'" placeholder="0,00"></label>'+
 '<p class="rot">Como é cobrada?</p><div class="seg"><input type="radio" name="ciclo" value="mensal" id="cic-m"'+(anual?'':' checked')+'><label for="cic-m">Todo mês</label><input type="radio" name="ciclo" value="anual" id="cic-a"'+(anual?' checked':'')+'><label for="cic-a">Uma vez por ano</label></div>'+
 '<div data-ciclo="mensal"'+(anual?' hidden':'')+'><label>Dia da cobrança<input name="dia" type="number" inputmode="numeric" min="1" max="31" value="'+(s.dia||hoje().getDate())+'"></label></div>'+
-'<div data-ciclo="anual"'+(anual?'':' hidden')+'><label>Quando renova?<input name="renova" type="date" value="'+(s.renova||isoHoje(365))+'"></label></div>'+
+'<div data-ciclo="anual"'+(anual?'':' hidden')+'><label>Quando renova?<input name="renova" type="date" value="'+(s.renova||isoHoje(365))+'"></label></div>'+pagCampo(s.pag,'Onde é cobrada?')+
 botoes(s.id?'data-act="del-assin" data-id="'+s.id+'"':'')+'</form>');}
 function acharAssin(id){return S.assinaturas.filter(function(x){return x.id===id;})[0];}
 function formNovo(){abrirModal('<h3>O que você quer adicionar?</h3><div class="opcoes">'+
@@ -374,6 +381,16 @@ function formNovo(){abrirModal('<h3>O que você quer adicionar?</h3><div class="
 '<button class="opcao" data-act="nova-assin"><b>Assinatura</b><span>Netflix, Spotify… mensal ou anual</span></button>'+
 '<button class="opcao" data-act="novo-cartao"><b>Cartão de crédito</b><span>Fatura, fechamento e vencimento</span></button>'+
 '</div><div class="row"><span class="sp"></span><button type="button" data-act="fechar">Cancelar</button></div>');}
+
+/* ----- Forma de pagamento ----- */
+var PAG_FIXOS=[['pix','Pix'],['boleto','Boleto'],['debito','Débito automático'],['dinheiro','Dinheiro']];
+function nomeCartao(a,c,longo){var n=c.nome&&c.nome.toLowerCase()!==a.nome.toLowerCase()?a.nome+' '+c.nome:a.nome;return n+(c.final&&!longo?' ••'+c.final:'');}
+function opcoesPag(){var o=[];S.apps.forEach(function(a){if(a.tipo==='banco')a.cartoes.forEach(function(c){o.push(['c:'+a.id+':'+c.id,'💳 '+nomeCartao(a,c)]);});});return o.concat(PAG_FIXOS);}
+function pagNome(v){if(!v)return '';if(v.indexOf('c:')===0){var p=v.split(':'),a=appById(p[1]),c=a&&acharCartao(a,p[2]);return c?'💳 '+nomeCartao(a,c):'';}var f=PAG_FIXOS.filter(function(x){return x[0]===v;})[0];return f?f[1]:'';}
+function pagCampo(v,rot){var o=opcoesPag(),temCartao=o.length>PAG_FIXOS.length;
+return '<p class="rot">'+rot+' <small>(opcional)</small></p><input type="hidden" name="pag" value="'+esc(v||'')+'"><div class="chips">'+o.map(function(x){return '<button type="button" class="chip'+(x[0]===v?' on':'')+'" data-act="chip" data-alvo="pag" data-val="'+esc(x[0])+'">'+esc(x[1])+'</button>';}).join('')+'</div>'+(temCartao?'':'<p class="dica">Seus cartões aparecem aqui depois que você cadastrar na aba Cartões.</p>');}
+function soFinal(t){var d=String(t||'').replace(/\D/g,'');return d.slice(-4);}
+function soValidade(t){var d=String(t||'').replace(/\D/g,'');if(d.length<3)return '';if(d.length===3)d='0'+d;var m=d.slice(0,2),y=d.slice(-2);return (+m>=1&&+m<=12)?m+'/'+y:'';}
 
 function render(){var v=$('#view');if(!v)return;var keep={};['codigo','backup','sbackup'].forEach(function(id){var el=document.getElementById(id);if(el)keep[id]=el.value;});
 v.innerHTML=tab==='inicio'?vInicio():tab==='bancos'?vBancos():tab==='contas'?vContas():tab==='assin'?vAssin():tab==='senhas'?vSenhas():vAtual();
@@ -399,16 +416,19 @@ abrirModal('<form data-form="app" data-id="'+(a?a.id:'')+'"><h3>'+(a?'Editar '+e
 '<label>Tipo<select name="tipo"><option value="banco"'+(x.tipo==='banco'?' selected':'')+'>Banco ou cartão de crédito</option><option value="conta"'+(x.tipo==='conta'?' selected':'')+'>Conta da casa (luz, gás, internet…)</option></select></label>'+
 '<label>Cor<input type="color" name="cor" value="'+cor(x)+'"></label>'+botoes(a?'data-act="del-app" data-id="'+a.id+'"':'')+'</form>');}
 function formCartao(a,c){c=c||{};
-abrirModal('<form data-form="cartao" data-app="'+(a?a.id:'')+'" data-id="'+(c.id||'')+'"'+(a?'':' data-semfoco')+'><h3>'+(c.id?'Editar cartão':'Novo cartão')+(a?' do '+esc(a.nome):'')+'</h3>'+(a?'':campoEmpresa('banco','Qual banco?','Ex.: Nubank, Itaú','banco',''))+
-'<label>Nome do cartão<input name="nome" required value="'+esc(c.nome||'')+'" placeholder="Ex.: Platinum, Roxinho"></label>'+
-'<label>Valor da fatura atual<input name="fatura" inputmode="decimal" value="'+moneyInput(c.fatura)+'" placeholder="0,00"></label>'+
-'<div class="duo"><label>Dia do fechamento<input name="fecha" type="number" inputmode="numeric" min="1" max="31" required value="'+(c.fecha||'')+'"></label><label>Dia do vencimento<input name="vence" type="number" inputmode="numeric" min="1" max="31" required value="'+(c.vence||'')+'"></label></div>'+
-'<p class="dica">O melhor dia de compra é calculado sozinho: é o dia seguinte ao fechamento.</p>'+botoes(c.id?'data-act="del-cartao" data-app="'+a.id+'" data-id="'+c.id+'"':'')+'</form>');}
+abrirModal('<form data-form="cartao" data-app="'+(a?a.id:'')+'" data-id="'+(c.id||'')+'" data-semfoco><h3>'+(c.id?'Editar cartão':'Novo cartão')+'</h3>'+
+campoEmpresa('banco','Qual banco?','Ex.: Nubank, Itaú','banco',a?a.nome:'')+
+'<label>Apelido do cartão (opcional)<input name="nome" autocomplete="off" value="'+esc(c.nome&&a&&c.nome!==a.nome?c.nome:'')+'" placeholder="Ex.: Roxinho, Platinum"></label>'+
+'<div class="duo"><label>4 últimos números<input name="final" inputmode="numeric" autocomplete="off" value="'+esc(c.final||'')+'" placeholder="1234"></label><label>Validade (opcional)<input name="validade" inputmode="numeric" autocomplete="off" maxlength="5" value="'+esc(c.validade||'')+'" placeholder="MM/AA"></label></div>'+
+'<div class="duo"><label>Melhor dia de compra<input name="melhor" type="number" inputmode="numeric" min="1" max="31" required value="'+(c.fecha?melhorDia(c.fecha):'')+'"></label><label>Dia do vencimento da fatura<input name="vence" type="number" inputmode="numeric" min="1" max="31" required value="'+(c.vence||'')+'"></label></div>'+
+'<label>Fatura atual (opcional)<input name="fatura" inputmode="decimal" value="'+moneyInput(c.fatura)+'" placeholder="0,00"></label>'+
+'<p class="dica">Por segurança, o app guarda só os 4 últimos números. Nunca coloque o número inteiro nem o código de segurança (CVV).</p>'+
+botoes(c.id?'data-act="del-cartao" data-app="'+a.id+'" data-id="'+c.id+'"':'')+'</form>');}
 function formConta(a,b){b=b||{};
 abrirModal('<form data-form="conta" data-app="'+(a?a.id:'')+'" data-id="'+(b.id||'')+'" data-semfoco><h3>'+(b.id?'Editar conta':'Nova conta')+'</h3>'+
 campoEmpresa('empresa','De quem é a conta?','Ex.: Enel, Sabesp, Vivo','conta',a?a.nome:'')+
 '<div class="duo"><label>Valor<input name="valor" inputmode="decimal" required value="'+moneyInput(b.valor)+'" placeholder="0,00"></label><label>Vencimento<input name="vence" type="date" required value="'+(b.vence||isoHoje(7))+'"></label></div>'+
-'<label class="check"><input type="checkbox" name="repete"'+(b.id?(b.repete?' checked':''):' checked')+'><span>Repete todo mês<small>Quando você marcar como paga, a do mês seguinte aparece sozinha.</small></span></label>'+
+'<label class="check"><input type="checkbox" name="repete"'+(b.id?(b.repete?' checked':''):' checked')+'><span>Repete todo mês<small>Quando você marcar como paga, a do mês seguinte aparece sozinha.</small></span></label>'+pagCampo(b.pag,'Como você paga?')+
 '<label>Observação (opcional)<input name="desc" autocomplete="off" value="'+esc(b.desc||'')+'" placeholder="Ex.: novembro"></label>'+
 botoes(b.id?'data-act="del-conta" data-app="'+a.id+'" data-id="'+b.id+'"':'')+'</form>');}
 function acharCartao(a,id){return a.cartoes.filter(function(c){return c.id===id;})[0];}
@@ -417,14 +437,16 @@ function acharConta(a,id){return a.contas.filter(function(c){return c.id===id;})
 document.addEventListener('submit',function(e){var f=e.target.closest('form[data-form]');if(!f)return;e.preventDefault();var fd=new FormData(f),d={};fd.forEach(function(v,k){d[k]=v;});var k=f.dataset.form,a;
 if(k.indexOf('s-')===0){sForm(k,d,f);return;}
 if(k==='app'){var nome=String(d.nome||'').trim();if(!nome)return;a=appById(f.dataset.id);if(!a){a={id:novoId(),cartoes:[],contas:[]};S.apps.push(a);}a.nome=nome;a.tipo=d.tipo==='conta'?'conta':'banco';a.cor=d.cor;tab=a.tipo==='banco'?'bancos':'contas';}
-if(k==='cartao'){a=f.dataset.app?appById(f.dataset.app):null;if(!a){var bn=String(d.banco||'').trim();if(!bn)return;a=acharOuCriar(bn,'banco');tab='bancos';}var c=acharCartao(a,f.dataset.id);if(!c){c={id:novoId()};a.cartoes.push(c);}c.nome=String(d.nome||'').trim()||'Cartão';c.fatura=parseMoney(d.fatura);c.fecha=clampDia(d.fecha);c.vence=clampDia(d.vence);}
+if(k==='cartao'){var bn=String(d.banco||'').trim();if(!bn)return;a=acharOuCriar(bn,'banco');var ob=f.dataset.app?appById(f.dataset.app):null,c=ob?acharCartao(ob,f.dataset.id):null;
+if(c&&ob!==a){var refV='c:'+ob.id+':'+c.id,refN='c:'+a.id+':'+c.id;ob.cartoes=ob.cartoes.filter(function(x){return x!==c;});a.cartoes.push(c);S.assinaturas.forEach(function(x){if(x.pag===refV)x.pag=refN;});S.apps.forEach(function(ap){ap.contas.forEach(function(x){if(x.pag===refV)x.pag=refN;});});}
+if(!c){c={id:novoId(),fatura:0};a.cartoes.push(c);}var me=clampDia(d.melhor);c.nome=String(d.nome||'').trim()||a.nome;c.final=soFinal(d.final);c.validade=soValidade(d.validade);c.fatura=parseMoney(d.fatura);c.fecha=me===1?31:me-1;c.vence=clampDia(d.vence);tab='bancos';toast('Cartão salvo.');}
 if(k==='lemb'){var l={id:novoId(),texto:String(d.texto||'').trim()||'Atualizar minhas contas',data:d.data||isoHoje(1),hora:d.hora||'09:00',feito:false};S.lembretes.push(l);fecharModal();salvar();
 abrirModal('<h3>Lembrete criado</h3><p class="dica" style="margin:0 0 14px">Para o tablet avisar mesmo com o app fechado, coloque o lembrete na sua agenda.</p><div class="row"><span class="sp"></span><button type="button" data-act="fechar">Agora não</button><a class="btn primary" href="'+linkAgenda(l)+'" target="_blank" rel="noopener" data-act="fechar">Colocar na agenda</a></div>');return;}
 if(k==='conta'){var en=String(d.empresa||'').trim();if(!en)return;a=acharOuCriar(en,'conta');var orig=f.dataset.app?appById(f.dataset.app):null,b=orig?acharConta(orig,f.dataset.id):null;
 if(b&&orig!==a){orig.contas=orig.contas.filter(function(x){return x!==b;});a.contas.push(b);}if(!b){b={id:novoId(),paga:false};a.contas.push(b);}
-b.desc=String(d.desc||'').trim();b.valor=parseMoney(d.valor);b.vence=d.vence||isoHoje(0);b.repete=d.repete==='on';b.dia=parseISO(b.vence).getDate();toast('Conta salva.');}
+b.desc=String(d.desc||'').trim();b.valor=parseMoney(d.valor);b.vence=d.vence||isoHoje(0);b.repete=d.repete==='on';b.pag=d.pag||'';b.dia=parseISO(b.vence).getDate();toast('Conta salva.');}
 if(k==='assin'){var an=String(d.nome||'').trim();if(!an)return;var sa=acharAssin(f.dataset.id);if(!sa){sa={id:novoId(),cor:PALETA[S.assinaturas.length%PALETA.length]};S.assinaturas.push(sa);}
-sa.nome=an;sa.valor=parseMoney(d.valor);sa.ciclo=d.ciclo==='anual'?'anual':'mensal';if(sa.ciclo==='anual'){sa.renova=d.renova||isoHoje(365);delete sa.dia;}else{sa.dia=clampDia(d.dia||hoje().getDate());delete sa.renova;}tab='assin';toast('Assinatura salva.');}
+sa.nome=an;sa.valor=parseMoney(d.valor);sa.ciclo=d.ciclo==='anual'?'anual':'mensal';sa.pag=d.pag||'';if(sa.ciclo==='anual'){sa.renova=d.renova||isoHoje(365);delete sa.dia;}else{sa.dia=clampDia(d.dia||hoje().getDate());delete sa.renova;}tab='assin';toast('Assinatura salva.');}
 fecharModal();salvar();});
 
 function copiarTexto(txt,ta){function manual(){if(ta){ta.value=txt;ta.focus();ta.select();}toast('O texto está na caixa: toque e segure para copiar.');}
@@ -478,7 +500,7 @@ case 'add-conta':formConta(a);break;
 case 'edit-conta':formConta(a,acharConta(a,b.dataset.id));break;
 case 'del-conta':it=acharConta(a,b.dataset.id);if(it&&confirm('Remover esta conta?')){a.contas=a.contas.filter(function(x){return x!==it;});fecharModal();salvar();}break;
 case 'pagar-conta':it=acharConta(a,b.dataset.id);if(it){it.paga=true;it.pagaEm=Date.now();var msg='Conta marcada como paga.';
-if(it.repete){var pv=maisUmMes(it.vence,it.dia);var ja=a.contas.filter(function(x){return !x.paga&&x.vence===pv;})[0];if(!ja){var nx={id:novoId(),paga:false,desc:'',valor:it.valor,vence:pv,repete:true,dia:it.dia};a.contas.push(nx);it.proxId=nx.id;msg='Paga! A do mês que vem já está na lista.';}}
+if(it.repete){var pv=maisUmMes(it.vence,it.dia);var ja=a.contas.filter(function(x){return !x.paga&&x.vence===pv;})[0];if(!ja){var nx={id:novoId(),paga:false,desc:'',valor:it.valor,vence:pv,repete:true,dia:it.dia,pag:it.pag||''};a.contas.push(nx);it.proxId=nx.id;msg='Paga! A do mês que vem já está na lista.';}}
 var pg=a.contas.filter(function(x){return x.paga;}).sort(function(x,y){return (y.pagaEm||0)-(x.pagaEm||0);});if(pg.length>12){var fora=pg.slice(12);a.contas=a.contas.filter(function(x){return fora.indexOf(x)<0;});}salvar();toast(msg);}break;
 case 'desfazer-conta':it=acharConta(a,b.dataset.id);if(it){it.paga=false;delete it.pagaEm;if(it.proxId){a.contas=a.contas.filter(function(x){return !(x.id===it.proxId&&!x.paga);});delete it.proxId;}salvar();}break;
 case 'novo':formNovo();break;
@@ -487,7 +509,7 @@ case 'novo-cartao':formCartao(null);break;
 case 'nova-assin':formAssin();break;
 case 'edit-assin':formAssin(acharAssin(b.dataset.id));break;
 case 'del-assin':it=acharAssin(b.dataset.id);if(it&&confirm('Remover a assinatura '+it.nome+'?')){S.assinaturas=S.assinaturas.filter(function(x){return x!==it;});fecharModal();salvar();}break;
-case 'chip':var fm=b.closest('form'),alvo=fm&&fm.querySelector('[name="'+b.dataset.alvo+'"]');if(alvo){alvo.value=b.dataset.val;b.parentNode.querySelectorAll('.chip').forEach(function(x){x.classList.toggle('on',x===b);});}break;
+case 'chip':var fm=b.closest('form'),alvo=fm&&fm.querySelector('[name="'+b.dataset.alvo+'"]');if(alvo){var des=b.classList.contains('on');alvo.value=des?'':b.dataset.val;b.parentNode.querySelectorAll('.chip').forEach(function(x){x.classList.toggle('on',!des&&x===b);});}break;
 case 'add-lemb':formLembrete();break;
 case 'lemb-feito':S.lembretes.forEach(function(l){if(l.id===b.dataset.id)l.feito=true;});S.lembretes=S.lembretes.filter(function(l){return !l.feito||quandoLemb(l)>Date.now()-30*86400000;});salvar();toast('Lembrete concluído.');break;
 case 'del-lemb':S.lembretes=S.lembretes.filter(function(l){return l.id!==b.dataset.id;});salvar();break;
