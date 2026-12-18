@@ -106,13 +106,30 @@ a.btn:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 #toast{position:fixed;left:50%;bottom:calc(76px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:.9rem;width:max-content;max-width:90vw;opacity:0;pointer-events:none;transition:opacity .2s;z-index:30}
 #toast.on{opacity:1}
 @media (prefers-reduced-motion:reduce){#toast{transition:none}}
+.s-porta{max-width:420px;margin:10px auto 16px;text-align:center}
+.s-porta form{text-align:left}
+.s-cadeado{font-size:2rem;line-height:1;margin:4px 0 8px}
+.s-largo{width:100%}
+.s-nota{margin:14px 0 0!important;text-align:left}
+.s-erro{color:var(--danger);font-size:.88rem;margin:-4px 0 10px;font-weight:600}
+.s-item{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 10px 8px 14px}
+.s-topo{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:4px}
+.s-linha{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px dashed var(--line)}
+.s-rot{font-size:.78rem;color:var(--muted);width:48px;flex:none}
+.s-val{flex:1;min-width:0;overflow-wrap:anywhere}
+.s-mono{font-family:ui-monospace,Menlo,monospace;letter-spacing:.04em}
+.s-obs{font-size:.82rem;color:var(--muted);padding-top:6px;border-top:1px dashed var(--line)}
+.s-campo{display:flex;gap:8px;align-items:center;margin:-8px 0 6px}
+.s-campo input{flex:1;min-width:0;margin-top:4px}
+.s-gerar{border:0;background:none;color:var(--accent);font-weight:600;padding:0;min-height:30px;margin:0 0 10px}
+.s-buscar{margin-bottom:12px}
 `;
 var st=document.createElement('style');st.textContent=CSS;document.head.appendChild(st);
 var fl=document.createElement('link');fl.rel='stylesheet';fl.href='https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..700&display=swap';document.head.appendChild(fl);
 
 var root=document.createElement('div');
 root.innerHTML='<div class="wrap"><header class="top"><h1>Minhas contas</h1><span class="sync" id="sync"></span></header><main id="view"></main></div>'+
-'<nav class="tabs" aria-label="Seções">'+[['inicio','Início'],['bancos','Bancos'],['contas','Contas'],['atual','Atualizações']].map(function(x){return '<button data-tab="'+x[0]+'">'+x[1]+'</button>';}).join('')+'</nav>'+
+'<nav class="tabs" aria-label="Seções">'+[['inicio','Início'],['bancos','Bancos'],['contas','Contas'],['senhas','Senhas'],['atual','Atualizações']].map(function(x){return '<button data-tab="'+x[0]+'">'+x[1]+'</button>';}).join('')+'</nav>'+
 '<div id="modal" class="modal" hidden></div><div id="toast" role="status" aria-live="polite"></div>';
 while(root.firstChild)document.body.appendChild(root.firstChild);
 
@@ -214,8 +231,92 @@ return ghPanel+'<section class="panel"><h2>Atualizar o código</h2><p>Cole aqui 
 '<section class="panel"><h2>Voltar à versão anterior</h2><p>'+(tem?'A versão anterior está guardada desde '+new Date(V.quando).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'})+'. Voltar troca as duas de lugar, então dá para desfazer. Se um código novo deixar a página em branco, abra o endereço com #original no final para usar a versão de fábrica.':'Ainda não há versão anterior. Ela é guardada sozinha na primeira vez que você aplicar um código.')+'</p><button data-act="voltar"'+(tem?'':' disabled')+'>Voltar à versão anterior</button></section>'+
 '<section class="panel"><h2>Backup dos dados</h2><p>Copie seus dados para guardar onde quiser, ou cole um backup aqui para restaurar.</p><textarea id="backup" spellcheck="false" autocapitalize="off" placeholder="Cole um backup aqui para restaurar"></textarea><div class="row"><button data-act="backup-copiar">Copiar backup</button><button data-act="backup-restaurar">Restaurar backup</button></div></section>';}
 
-function render(){var v=$('#view');if(!v)return;var keep={};['codigo','backup'].forEach(function(id){var el=document.getElementById(id);if(el)keep[id]=el.value;});
-v.innerHTML=tab==='inicio'?vInicio():tab==='bancos'?vBancos():tab==='contas'?vContas():vAtual();
+/* ---------- Senhas: cofre criptografado, guardado só neste aparelho ---------- */
+var LSS='minhascontas.senhas.v1',SITER=310000,SBLOQ=180000;
+var SC=null,SS=null,SI=[],SV={},SBUSCA='',sTimer=null,sOcupado=false,sErro='';
+try{SC=JSON.parse(localStorage.getItem(LSS)||'null');}catch(e){}
+function u8b64(buf){var b=new Uint8Array(buf),s='';for(var i=0;i<b.length;i++)s+=String.fromCharCode(b[i]);return btoa(s);}
+function b64u8(s){return Uint8Array.from(atob(s),function(c){return c.charCodeAt(0);});}
+function sChave(senha,sal,iter){return crypto.subtle.importKey('raw',new TextEncoder().encode(senha),'PBKDF2',false,['deriveKey']).then(function(base){return crypto.subtle.deriveKey({name:'PBKDF2',salt:sal,iterations:iter,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);});}
+function sNovaSessao(senha){var sal=crypto.getRandomValues(new Uint8Array(16));return sChave(senha,sal,SITER).then(function(ch){return {chave:ch,sal:sal,iter:SITER};});}
+function sTrancar(ses,itens){var iv=crypto.getRandomValues(new Uint8Array(12));return crypto.subtle.encrypt({name:'AES-GCM',iv:iv},ses.chave,new TextEncoder().encode(JSON.stringify(itens))).then(function(d){return {v:1,iter:ses.iter,sal:u8b64(ses.sal),iv:u8b64(iv),dados:u8b64(d)};});}
+function sAbrir(senha,c){var sal=b64u8(c.sal);return sChave(senha,sal,c.iter).then(function(ch){return crypto.subtle.decrypt({name:'AES-GCM',iv:b64u8(c.iv)},ch,b64u8(c.dados)).then(function(t){return {ses:{chave:ch,sal:sal,iter:c.iter},itens:JSON.parse(new TextDecoder().decode(t))};});});}
+function sSalvar(itens,ses){ses=ses||SS;return sTrancar(ses,itens).then(function(c){localStorage.setItem(LSS,JSON.stringify(c));SC=c;SI=itens;SS=ses;});}
+function sLimpar(){SS=null;SI=[];SV={};SBUSCA='';clearTimeout(sTimer);}
+function sBloquear(){var estava=!!SS;sLimpar();if(estava&&tab==='senhas'){fecharModal();render();}}
+function sMexeu(){if(!SS)return;clearTimeout(sTimer);sTimer=setTimeout(sBloquear,SBLOQ);}
+['pointerdown','keydown'].forEach(function(ev){window.addEventListener(ev,sMexeu,true);});
+document.addEventListener('visibilitychange',function(){if(document.hidden&&SS)sBloquear();});
+function sAchar(id){return SI.filter(function(x){return x.id===id;})[0];}
+function gerarSenha(){var L='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%&*?',r=crypto.getRandomValues(new Uint32Array(14)),s='';for(var i=0;i<r.length;i++)s+=L[r[i]%L.length];return s;}
+function sCopiar(txt,msg){try{navigator.clipboard.writeText(txt).then(function(){toast(msg);},function(){toast('Não deu para copiar.');});}catch(e){toast('Não deu para copiar.');}}
+function sBuscaTxt(x){return (x.nome+' '+(x.usuario||'')+' '+(x.obs||'')).toLowerCase();}
+
+function vSenhas(){
+if(!window.crypto||!crypto.subtle)return '<section class="panel"><h2>Senhas</h2><p>Abra o app pelo endereço https:// do GitHub Pages para usar as senhas.</p></section>';
+var err=sErro?'<p class="s-erro">'+esc(sErro)+'</p>':'';
+if(!SC)return '<section class="panel s-porta"><div class="s-cadeado" aria-hidden="true">🔒</div><h2>Crie sua senha de acesso</h2><form data-form="s-criar"><label>Senha de acesso<input name="a" type="password" autocomplete="new-password" required></label><label>Repita a senha<input name="b" type="password" autocomplete="new-password" required></label>'+err+'<button class="primary s-largo"'+(sOcupado?' disabled':'')+'>'+(sOcupado?'Criando…':'Criar cofre')+'</button></form>'+
+'<p class="s-nota">Pode ser a mesma senha ou PIN que você usa no tablet: é só digitar ela aqui. <b>Se esquecer essa senha, não tem como recuperar</b> as senhas guardadas.</p></section>';
+if(!SS)return '<section class="panel s-porta"><div class="s-cadeado" aria-hidden="true">🔒</div><h2>Senhas bloqueadas</h2><form data-form="s-entrar"><label>Senha de acesso<input name="a" type="password" autocomplete="current-password" required></label>'+err+'<button class="primary s-largo"'+(sOcupado?' disabled':'')+'>'+(sOcupado?'Abrindo…':'Desbloquear')+'</button></form></section>';
+var q=SBUSCA.toLowerCase().trim();
+var lis=SI.map(function(x){var ver=!!SV[x.id];
+return '<li class="s-item"'+(q&&sBuscaTxt(x).indexOf(q)<0?' hidden':'')+' data-busca="'+esc(sBuscaTxt(x))+'"><div class="s-topo"><span class="t">'+esc(x.nome)+'</span><button data-act="s-edit" data-id="'+x.id+'">Editar</button></div>'+
+(x.usuario?'<div class="s-linha"><span class="s-rot">E-mail</span><span class="s-val">'+esc(x.usuario)+'</span><button data-act="s-copiar" data-id="'+x.id+'" data-campo="usuario">Copiar</button></div>':'')+
+'<div class="s-linha"><span class="s-rot">Senha</span><span class="s-val s-mono">'+(ver?esc(x.senha):'••••••••')+'</span><button data-act="s-ver" data-id="'+x.id+'">'+(ver?'Esconder':'Mostrar')+'</button><button data-act="s-copiar" data-id="'+x.id+'" data-campo="senha">Copiar</button></div>'+
+(x.obs?'<div class="s-obs">'+esc(x.obs)+'</div>':'')+'</li>';}).join('');
+return '<div class="app-head"><h2>Senhas</h2><button data-act="s-bloq">🔒 Bloquear</button></div>'+
+(SI.length>3?'<label class="s-buscar">Buscar<input id="s-busca" autocomplete="off" value="'+esc(SBUSCA)+'"></label>':'')+
+(SI.length?'<ul class="list">'+lis+'</ul>':'<p class="vazio">Nenhuma senha guardada ainda.</p>')+
+'<button class="add" data-act="s-add">Adicionar senha</button>'+
+'<p class="dica" style="margin:14px 0 18px">As senhas ficam só neste tablet, trancadas com a sua senha de acesso (nada vai para o GitHub). Bloqueia sozinho quando você sai do app, troca de aba ou fica 3 minutos sem mexer.</p>'+
+'<section class="panel"><h2>Senha de acesso</h2><p>Troque a senha que abre esta aba.</p><button data-act="s-trocar">Trocar senha de acesso</button></section>'+
+'<section class="panel"><h2>Cópia de segurança das senhas</h2><p>Se limpar os dados do navegador, as senhas somem. Copie este texto e guarde (ele continua trancado com a sua senha de acesso). Para restaurar, cole aqui.</p><textarea id="sbackup" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="Cole uma cópia aqui para restaurar"></textarea><div class="row"><button data-act="s-bk-copiar">Copiar cópia</button><button data-act="s-bk-rest">Restaurar cópia</button></div></section>';}
+
+function sFormItem(x){x=x||{};
+abrirModal('<form data-form="s-item" data-id="'+(x.id||'')+'"><h3>'+(x.id?'Editar senha':'Nova senha')+'</h3>'+
+'<label>Nome (site ou app)<input name="nome" required autocomplete="off" value="'+esc(x.nome||'')+'" placeholder="Ex.: Gmail, Nubank, Netflix"></label>'+
+'<label>E-mail ou usuário<input name="usuario" autocomplete="off" autocapitalize="off" value="'+esc(x.usuario||'')+'"></label>'+
+'<label for="s-campo-senha">Senha</label><div class="s-campo"><input id="s-campo-senha" name="senha" type="password" required autocomplete="new-password" autocapitalize="off" value="'+esc(x.senha||'')+'"><button type="button" data-act="s-ver-campo">Mostrar</button></div>'+
+'<button type="button" class="s-gerar" data-act="s-gerar">Gerar senha forte</button>'+
+'<label>Observação (opcional)<input name="obs" autocomplete="off" value="'+esc(x.obs||'')+'"></label>'+
+botoes(x.id?'data-act="s-del" data-id="'+x.id+'"':'')+'</form>');}
+function sFormTrocar(){abrirModal('<form data-form="s-trocar"><h3>Trocar senha de acesso</h3><label>Senha atual<input name="atual" type="password" required></label><label>Nova senha<input name="nova" type="password" autocomplete="new-password" required></label><label>Repita a nova senha<input name="rep" type="password" autocomplete="new-password" required></label><p class="s-erro" hidden></p>'+botoes('')+'</form>');}
+
+function sForm(k,d,f){if(sOcupado)return;sErro='';
+function falha(m){sOcupado=false;sErro=m;render();}
+if(k==='s-criar'){var a=String(d.a||'');if(a.length<4)return falha('Use pelo menos 4 caracteres.');if(a!==d.b)return falha('As duas senhas não estão iguais.');
+sOcupado=true;render();sNovaSessao(a).then(function(ses){return sSalvar([],ses);}).then(function(){sOcupado=false;sMexeu();render();toast('Cofre criado.');},function(){falha('Não deu para criar o cofre.');});return;}
+if(k==='s-entrar'){sOcupado=true;render();sAbrir(String(d.a||''),SC).then(function(r){SS=r.ses;SI=r.itens;sOcupado=false;sMexeu();render();},function(){falha('Senha errada.');});return;}
+if(!SS)return;
+if(k==='s-item'){var nome=String(d.nome||'').trim(),senha=String(d.senha||'');if(!nome||!senha)return;var id=f.dataset.id;
+var dados={nome:nome,usuario:String(d.usuario||'').trim(),senha:senha,obs:String(d.obs||'').trim()};
+var novos=id?SI.map(function(x){return x.id===id?Object.assign({},x,dados):x;}):SI.concat([Object.assign({id:novoId()},dados)]);
+novos.sort(function(x,y){return x.nome.localeCompare(y.nome,'pt-BR');});
+sSalvar(novos).then(function(){fecharModal();render();toast('Senha salva.');},function(){toast('Não deu para salvar.');});return;}
+if(k==='s-trocar'){var pe=f.querySelector('.s-erro');function erroM(m){pe.textContent=m;pe.hidden=false;}
+var nova=String(d.nova||'');if(nova.length<4)return erroM('A nova senha precisa ter pelo menos 4 caracteres.');if(nova!==d.rep)return erroM('As novas senhas não estão iguais.');
+sOcupado=true;sAbrir(String(d.atual||''),SC).then(function(){return sNovaSessao(nova).then(function(ses){return sSalvar(SI,ses);}).then(function(){sOcupado=false;fecharModal();render();toast('Senha de acesso trocada.');});},function(){sOcupado=false;erroM('A senha atual está errada.');});return;}}
+function sClique(act,b){var it;
+switch(act){
+case 's-bloq':sBloquear();toast('Senhas bloqueadas.');return true;
+case 's-add':if(SS)sFormItem();return true;
+case 's-edit':it=sAchar(b.dataset.id);if(it)sFormItem(it);return true;
+case 's-del':it=sAchar(b.dataset.id);if(it&&confirm('Apagar a senha de '+it.nome+'?'))sSalvar(SI.filter(function(x){return x!==it;})).then(function(){fecharModal();render();toast('Senha apagada.');});return true;
+case 's-ver':SV[b.dataset.id]=!SV[b.dataset.id];render();return true;
+case 's-copiar':it=sAchar(b.dataset.id);if(it)sCopiar(it[b.dataset.campo]||'',b.dataset.campo==='senha'?'Senha copiada.':'E-mail copiado.');return true;
+case 's-ver-campo':var i1=b.parentNode.querySelector('input');i1.type=i1.type==='password'?'text':'password';b.textContent=i1.type==='password'?'Mostrar':'Esconder';return true;
+case 's-gerar':var i2=$('#s-campo-senha');if(i2){i2.value=gerarSenha();i2.type='text';var bt=$('#modal [data-act="s-ver-campo"]');if(bt)bt.textContent='Esconder';}return true;
+case 's-trocar':sFormTrocar();return true;
+case 's-bk-copiar':if(SC)copiarTexto(JSON.stringify(Object.assign({app:'minhascontas-senhas'},SC)),$('#sbackup'));return true;
+case 's-bk-rest':var j=null;try{j=JSON.parse($('#sbackup').value);}catch(e){}
+if(!j||j.app!=='minhascontas-senhas'||!j.dados||!j.sal||!j.iv){toast('Esse texto não é uma cópia de senhas válida.');return true;}
+if(confirm('Trocar as senhas deste aparelho pelas da cópia? Depois vai pedir a senha de acesso da cópia.')){delete j.app;try{localStorage.setItem(LSS,JSON.stringify(j));}catch(e){}SC=j;$('#sbackup').value='';sLimpar();render();toast('Cópia restaurada. Digite a senha de acesso dela.');}return true;}
+return false;}
+document.addEventListener('input',function(e){if(e.target.id!=='s-busca')return;SBUSCA=e.target.value;var q=SBUSCA.toLowerCase().trim();
+document.querySelectorAll('.s-item').forEach(function(li){li.hidden=!!q&&li.dataset.busca.indexOf(q)<0;});});
+
+function render(){var v=$('#view');if(!v)return;var keep={};['codigo','backup','sbackup'].forEach(function(id){var el=document.getElementById(id);if(el)keep[id]=el.value;});
+v.innerHTML=tab==='inicio'?vInicio():tab==='bancos'?vBancos():tab==='contas'?vContas():tab==='senhas'?vSenhas():vAtual();
 Object.keys(keep).forEach(function(id){var el=document.getElementById(id);if(el)el.value=keep[id];});
 document.querySelectorAll('.tabs button').forEach(function(b){if(b.dataset.tab===tab)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});}
 
@@ -252,6 +353,7 @@ function acharCartao(a,id){return a.cartoes.filter(function(c){return c.id===id;
 function acharConta(a,id){return a.contas.filter(function(c){return c.id===id;})[0];}
 
 document.addEventListener('submit',function(e){var f=e.target.closest('form[data-form]');if(!f)return;e.preventDefault();var fd=new FormData(f),d={};fd.forEach(function(v,k){d[k]=v;});var k=f.dataset.form,a;
+if(k.indexOf('s-')===0){sForm(k,d,f);return;}
 if(k==='app'){var nome=String(d.nome||'').trim();if(!nome)return;a=appById(f.dataset.id);if(!a){a={id:novoId(),cartoes:[],contas:[]};S.apps.push(a);}a.nome=nome;a.tipo=d.tipo==='conta'?'conta':'banco';a.cor=d.cor;tab=a.tipo==='banco'?'bancos':'contas';}
 if(k==='cartao'){a=appById(f.dataset.app);var c=acharCartao(a,f.dataset.id);if(!c){c={id:novoId()};a.cartoes.push(c);}c.nome=String(d.nome||'').trim()||'Cartão';c.fatura=parseMoney(d.fatura);c.fecha=clampDia(d.fecha);c.vence=clampDia(d.vence);}
 if(k==='lemb'){var l={id:novoId(),texto:String(d.texto||'').trim()||'Atualizar minhas contas',data:d.data||isoHoje(1),hora:d.hora||'09:00',feito:false};S.lembretes.push(l);fecharModal();salvar();
@@ -294,8 +396,9 @@ var prev=V.anterior==='__ORIGINAL__'?null:V.anterior;trocarCodigo(prev,codigoAtu
 
 document.addEventListener('click',function(e){var m=$('#modal');if(e.target===m){fecharModal();return;}
 var b=e.target.closest('[data-act],[data-tab]');if(!b)return;
-if(b.dataset.tab){tab=b.dataset.tab;render();window.scrollTo(0,0);return;}
+if(b.dataset.tab){if(b.dataset.tab!=='senhas')sLimpar();sErro='';tab=b.dataset.tab;render();window.scrollTo(0,0);return;}
 var act=b.dataset.act,a=appById(b.dataset.app),it;
+if(act&&act.indexOf('s-')===0&&sClique(act,b))return;
 switch(act){
 case 'fechar':setTimeout(fecharModal,0);break;
 case 'add-app':formApp(null,b.dataset.tipo);break;
